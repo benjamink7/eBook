@@ -71,7 +71,20 @@ Emulator API vidi na `http://10.0.2.2:5000` (zadano). Za fizički uređaj: `--da
 | Desktop | `desktop` | `test` | Administrator |
 | Mobilna | `mobile` | `test` | Korisnik |
 
+Početni podaci sadrže i tri demonstracijska čitaoca (`ana`, `emir`, `lejla`, lozinka `test`) s ocjenama, favoritima i napretkom čitanja, na kojima radi preporučivač. Korisnik `mobile` nema interakcija, pa vidi preporuke za novog korisnika.
+
 Na mobilnoj aplikaciji moguća je i registracija novog korisnika. Reset lozinke šalje kod na e-mail korisnika preko Workera.
+
+## Pravila pretplate
+
+- Otkazivanje plaćene pretplate zadržava Premium pristup do datuma isteka; novac se ne vraća automatski. Dijalog za otkazivanje to navodi prije potvrde.
+- Povrat novca (administrator) odmah prekida pristup i bilježi razlog i ko ga je izvršio, i u historiji pretplate i uz uplatu.
+- Trajanje plana se čuva u pretplati u trenutku kupovine, pa kasnije izmjene plana važe samo za nove kupovine.
+- Razlog otkazivanja i povrata može imati do 500 znakova i provjerava se prije poziva Stripe servisa.
+
+## Početni podaci
+
+Za pet knjiga (Preobražaj, Vremeplov, Studija u grimizu, Ponos i predrasude, Drakula) učitan je stvarni tekst iz javnog domena (Project Gutenberg, engleski izvornik; duže knjige skraćene na prvih ~300.000 znakova). Ostale knjige imaju jednu stranicu s napomenom, a tekst se može dodati preko desktop aplikacije.
 
 ## Funkcionalnosti
 
