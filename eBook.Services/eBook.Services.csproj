@@ -19,6 +19,7 @@
   </PropertyGroup>
 <ItemGroup>
   <EmbeddedResource Include="Seed\Covers\*.png" />
+  <EmbeddedResource Include="Seed\Texts\*.txt" />
 </ItemGroup>
 <ItemGroup>
   <FrameworkReference Include="Microsoft.AspNetCore.App" />

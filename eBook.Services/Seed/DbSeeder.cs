@@ -1,6 +1,7 @@
 using System.Reflection;
 using eBook.Model.Constants;
 using eBook.Model.Enums;
+using eBook.Services.Books;
 using eBook.Services.Database;
 using eBook.Services.Security;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,10 @@ namespace eBook.Services.Seed;
 public static class DbSeeder
 {
     private const string DefaultPassword = "test";
-    private const int DemoPagesPerBook = 12;
+    private const int CharactersPerPage = 1800;
+
+    // Duze knjige se u pocetnim podacima uzimaju do ove granice, da pocetno punjenje baze ostane brzo.
+    private const int MaxCharactersPerSeededBook = 300_000;
 
     private sealed record BookSeed(
         string CoverName, string Title, string Description, int Year,
@@ -98,18 +102,23 @@ public static class DbSeeder
         ["Mark Twain"] = new Author { FirstName = "Mark", LastName = "Twain" },
         };
 
-        var books = Books.Select(seed => new Book
+        var books = Books.Select(seed =>
         {
-            Title = seed.Title,
-            Description = seed.Description,
-            PublishedYear = seed.Year,
-            AccessType = seed.Access,
-            PageCount = DemoPagesPerBook,
-            CoverImage = LoadCover(seed.CoverName),
-            CreatedAt = now,
-            Author = authors[seed.AuthorName],
-            BookGenres = seed.Genres.Select(g => new BookGenre { Genre = genres[g] }).ToList(),
-            Pages = BuildDemoPages(seed.Title)
+            var pages = BuildPages(seed.CoverName);
+
+            return new Book
+            {
+                Title = seed.Title,
+                Description = seed.Description,
+                PublishedYear = seed.Year,
+                AccessType = seed.Access,
+                PageCount = pages.Count,
+                CoverImage = LoadCover(seed.CoverName),
+                CreatedAt = now,
+                Author = authors[seed.AuthorName],
+                BookGenres = seed.Genres.Select(g => new BookGenre { Genre = genres[g] }).ToList(),
+                Pages = pages
+            };
         }).ToList();
 
         var news = new List<News>
@@ -141,19 +150,58 @@ public static class DbSeeder
         logger.LogInformation("Početni podaci su uspješno upisani u bazu.");
     }
 
-    private static List<BookPage> BuildDemoPages(string title)
+    // Stvarni tekst (javni domen, Project Gutenberg) postoji za dio knjiga; ostale dobijaju jednu stranicu s napomenom.
+    private static List<BookPage> BuildPages(string name)
     {
-        const string paragraph =
-            "Ovo je probni tekst koji služi za demonstraciju čitača. Stranica prikazuje sadržaj knjige, " +
-            "a korisnik može mijenjati veličinu fonta, prelaziti na iduću stranicu i nastaviti čitanje tamo gdje je stao.";
+        var text = LoadBookText(name);
 
-        return Enumerable.Range(1, DemoPagesPerBook)
-            .Select(number => new BookPage
-            {
-                PageNumber = number,
-                Content = $"{title} — stranica {number}\n\n{paragraph}\n\n{paragraph}\n\n{paragraph}"
-            })
+        var pages = text is null
+            ? new List<string> { "Tekst ove knjige nije uključen u demonstracijske podatke. Administrator ga može dodati putem desktop aplikacije." }
+            : BookPaginator.Split(text, CharactersPerPage);
+
+        return pages
+            .Select((content, index) => new BookPage { PageNumber = index + 1, Content = content })
             .ToList();
+    }
+
+    private static string? LoadBookText(string name)
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        var resourceName = assembly.GetManifestResourceNames()
+            .SingleOrDefault(resource => resource.EndsWith($".{name}.txt", StringComparison.OrdinalIgnoreCase));
+
+        if (resourceName is null)
+        {
+            return null;
+        }
+
+        using var reader = new StreamReader(assembly.GetManifestResourceStream(resourceName)!);
+        var raw = reader.ReadToEnd().Replace("\r\n", "\n");
+
+        // Uklanja se Gutenberg zaglavlje i podnozje; ostaje samo tekst knjige.
+        var start = raw.IndexOf("*** START OF", StringComparison.Ordinal);
+        start = start < 0 ? 0 : raw.IndexOf('\n', start) + 1;
+        var end = raw.IndexOf("*** END OF", StringComparison.Ordinal);
+        var body = raw[start..(end < 0 ? raw.Length : end)];
+
+        // Izvorni fajl ima tvrde prelome redova unutar paragrafa; paragrafi se spajaju u jedan red.
+        var paragraphs = body
+            .Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(paragraph => paragraph.Replace('\n', ' '));
+
+        var result = new System.Text.StringBuilder();
+
+        foreach (var paragraph in paragraphs)
+        {
+            if (result.Length + paragraph.Length > MaxCharactersPerSeededBook)
+            {
+                break;
+            }
+
+            result.Append(paragraph).Append("\n\n");
+        }
+
+        return result.ToString();
     }
 
     private static byte[] LoadCover(string coverName)
