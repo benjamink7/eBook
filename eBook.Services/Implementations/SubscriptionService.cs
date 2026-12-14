@@ -185,6 +185,11 @@ public class SubscriptionService : ISubscriptionService
             {
                 await ActivateAsync(payment.StripePaymentIntentId, intent.AmountReceivedMinor, intent.Currency);
             }
+            else if (intent.HasFailedAttempt && payment.Status == PaymentStatus.Pending)
+            {
+                // Odbijena kartica: uplata se biljezi kao neuspjela, a pretplata ostaje neaktivna.
+                await MarkPaymentFailedAsync(payment.StripePaymentIntentId);
+            }
         }
 
         return await GetResponseAsync(subscriptionId);

@@ -1,6 +1,8 @@
 namespace eBook.Services.Payments;
 
-public record PaymentIntentInfo(string Id, string Status, long AmountReceivedMinor, string Currency, string? ClientSecret);
+// HasFailedAttempt je tacno kada je Stripe zabiljezio neuspjeli pokusaj naplate (npr. odbijena kartica).
+public record PaymentIntentInfo(
+    string Id, string Status, long AmountReceivedMinor, string Currency, string? ClientSecret, bool HasFailedAttempt = false);
 
 public enum PaymentWebhookEventType
 {

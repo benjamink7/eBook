@@ -121,5 +121,5 @@ public class StripePaymentGateway : IPaymentGateway
     }
 
     private static PaymentIntentInfo Map(PaymentIntent intent) =>
-        new(intent.Id, intent.Status, intent.AmountReceived, intent.Currency, intent.ClientSecret);
+        new(intent.Id, intent.Status, intent.AmountReceived, intent.Currency, intent.ClientSecret, intent.LastPaymentError is not null);
 }

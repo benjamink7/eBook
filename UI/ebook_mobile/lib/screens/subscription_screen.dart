@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_exception.dart';
+import '../core/api_client.dart';
 import '../core/auth_provider.dart';
 import '../core/navigation.dart';
 import '../models/models.dart';
@@ -70,8 +71,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       _failureReason = null;
     });
 
+    Object? subscriptionId;
+
     try {
       final checkout = await api.post('/api/Subscriptions/checkout', body: {'planId': plan.id}) as Map<String, dynamic>;
+      subscriptionId = checkout['subscriptionId'];
 
       Stripe.publishableKey = checkout['publishableKey'] as String;
       await Stripe.instance.applySettings();
@@ -91,18 +95,41 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           : 'Plaćanje se obrađuje. Status će se uskoro ažurirati.');
       await _load();
     } on StripeException catch (e) {
-      if (e.error.code != FailureCode.Canceled && mounted) {
-        setState(() {
-          _failedPlan = plan;
-          _failureReason = e.error.localizedMessage;
-        });
-      }
+      await _handleStripeStop(api, plan, subscriptionId, e);
     } on ApiException catch (e) {
       showMessage(e.message);
     } finally {
       if (mounted) {
         setState(() => _busy = false);
       }
+    }
+  }
+
+  // Prozor za placanje se zatvara i kada je kartica odbijena (Stripe javlja samo "odustao"), pa se stanje provjerava na serveru.
+  Future<void> _handleStripeStop(ApiClient api, SubscriptionPlan plan, Object? subscriptionId, StripeException e) async {
+    var failed = e.error.code != FailureCode.Canceled;
+
+    if (subscriptionId != null) {
+      try {
+        final confirmed = await api.post('/api/Subscriptions/$subscriptionId/confirm') as Map<String, dynamic>;
+
+        if (confirmed['status'] == 'Active') {
+          showMessage('Plaćanje je uspjelo. Premium pretplata je aktivna.');
+          await _load();
+          return;
+        }
+
+        failed = failed || confirmed['paymentStatus'] == 'Failed';
+      } on ApiException {
+        // Ako provjera ne uspije, ostaje se pri onome sto je javio Stripe.
+      }
+    }
+
+    if (failed && mounted) {
+      setState(() {
+        _failedPlan = plan;
+        _failureReason = e.error.code == FailureCode.Canceled ? null : e.error.localizedMessage;
+      });
     }
   }
 
