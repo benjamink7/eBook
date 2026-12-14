@@ -8,7 +8,8 @@ public record BookInfo(
     IReadOnlyList<int> GenreIds,
     double? AverageRating,
     int ReviewCount,
-    int ReaderCount);
+    int ReaderCount,
+    DateTime CreatedAt);
 
 public enum SignalKind
 {
@@ -27,7 +28,8 @@ public record RecommendationInput(
     IReadOnlyList<BookInfo> Books,
     IReadOnlyDictionary<int, string> GenreNames,
     IReadOnlyList<UserSignal> Signals,
-    IReadOnlyDictionary<int, HashSet<int>> OtherUsersPositiveBooks);
+    IReadOnlyDictionary<int, HashSet<int>> OtherUsersPositiveBooks,
+    IReadOnlyList<int> SearchedGenreIds);
 
 public record ScoredBook(int BookId, double Score, double Content, double Collaborative, double Popularity, List<string> Reasons);
 
@@ -44,6 +46,15 @@ public static class RecommendationEngine
     public const double PositiveThreshold = 3;
     public const double MinReasonContribution = 0.05;
     public const int MaxReasons = 3;
+
+    // Knjiga bez ocjena u popularnosti dobija neutralnu ocjenu, pa se broj citalaca racuna i za nju.
+    public const double NeutralRatingForPopularity = 3.0;
+
+    // Pri hladnom startu se rezultat knjiga iz zanrova koje korisnik izbjegava (niske ocjene) umanjuje do ovog udjela.
+    public const double AvoidedGenrePenalty = 0.6;
+
+    // Odabrani zanr u pretrazi je slab signal interesa.
+    public const double SearchGenreWeight = 0.5;
 
     public static double WeightOf(SignalKind kind) => kind switch
     {
@@ -74,22 +85,26 @@ public static class RecommendationEngine
                     group.Sum(signal => WeightOf(signal.Kind)),
                     group.OrderByDescending(signal => WeightOf(signal.Kind)).First().Kind));
 
-        var isPersonalized = netWeights.Values.Any(affinity => affinity.Net > 0);
+        var genreProfile = BuildProfile(netWeights, books, book => book.GenreIds);
+
+        foreach (var genreId in input.SearchedGenreIds.Distinct())
+        {
+            var current = genreProfile.GetValueOrDefault(genreId);
+
+            genreProfile[genreId] = current is null
+                ? new ProfileEntry(SearchGenreWeight, 0, SearchGenreWeight)
+                : current with { Score = current.Score + SearchGenreWeight };
+        }
+
+        var isPersonalized = netWeights.Values.Any(affinity => affinity.Net > 0) || input.SearchedGenreIds.Count > 0;
 
         var popularity = ComputePopularity(candidates);
 
         if (!isPersonalized)
         {
-            return new RecommendationOutcome(false, candidates
-                .Select(book => new ScoredBook(
-                    book.Id, popularity[book.Id], 0, 0, popularity[book.Id], PopularityReasons(book)))
-                .Where(scored => scored.Score > 0)
-                .OrderByDescending(scored => scored.Score).ThenBy(scored => scored.BookId)
-                .Take(count)
-                .ToList());
+            return new RecommendationOutcome(false, RecommendColdStart(candidates, genreProfile, popularity, count));
         }
 
-        var genreProfile = BuildProfile(netWeights, books, book => book.GenreIds);
         // Pretraga je slab signal i utice samo na zanrove, ne i na omiljene autore.
         var authorWeights = netWeights
             .Where(pair => pair.Value.Strongest != SignalKind.Search)
@@ -134,6 +149,49 @@ public static class RecommendationEngine
             .Take(count)
             .ToList());
     }
+
+    // Hladni start: popularnost (ukljucuje citaoce i bez ocjena), uz smanjenje za zanrove koje korisnik izbjegava.
+    // Ako ima premalo popularnih knjiga (npr. prazna baza interakcija), dopunjava se najnovijim aktivnim knjigama.
+    private static List<ScoredBook> RecommendColdStart(
+        List<BookInfo> candidates,
+        Dictionary<int, ProfileEntry> genreProfile,
+        Dictionary<int, double> popularity,
+        int count)
+    {
+        var avoided = genreProfile.Where(pair => pair.Value.Score < 0).Select(pair => pair.Key).ToHashSet();
+
+        var ranked = candidates
+            .Select(book => new ScoredBook(
+                book.Id,
+                popularity[book.Id] * (1 - AvoidedGenrePenalty * AvoidedShare(book, avoided)),
+                0, 0, popularity[book.Id], PopularityReasons(book)))
+            .Where(scored => scored.Score > 0)
+            .OrderByDescending(scored => scored.Score).ThenBy(scored => scored.BookId)
+            .Take(count)
+            .ToList();
+
+        if (ranked.Count >= count)
+        {
+            return ranked;
+        }
+
+        var used = ranked.Select(scored => scored.BookId).ToHashSet();
+
+        var newest = candidates
+            .Where(book => !used.Contains(book.Id))
+            .OrderBy(book => AvoidedShare(book, avoided))
+            .ThenByDescending(book => book.CreatedAt)
+            .ThenBy(book => book.Id)
+            .Take(count - ranked.Count)
+            .Select(book => new ScoredBook(book.Id, 0, 0, 0, 0, new List<string> { "Nova knjiga u katalogu." }));
+
+        ranked.AddRange(newest);
+
+        return ranked;
+    }
+
+    private static double AvoidedShare(BookInfo book, HashSet<int> avoided) =>
+        book.GenreIds.Count == 0 ? 0 : book.GenreIds.Count(avoided.Contains) / (double)book.GenreIds.Count;
 
     private record BookAffinity(double Net, SignalKind Strongest);
 
@@ -233,7 +291,7 @@ public static class RecommendationEngine
     {
         var raw = candidates.ToDictionary(
             book => book.Id,
-            book => (book.AverageRating ?? 0) / 5.0 * Math.Log(1 + book.ReviewCount + book.ReaderCount));
+            book => (book.AverageRating ?? NeutralRatingForPopularity) / 5.0 * Math.Log(1 + book.ReviewCount + book.ReaderCount));
 
         var max = raw.Values.DefaultIfEmpty(0).Max();
 
@@ -263,12 +321,21 @@ public static class RecommendationEngine
 
             if (bestGenre != 0 && genreNames.TryGetValue(bestGenre, out var genreName))
             {
-                var source = books[genreProfile[bestGenre].SourceBookId];
+                var entry = genreProfile[bestGenre];
 
-                if (source.Id != book.Id)
+                if (entry.SourceBookId == 0)
                 {
-                    var verb = DescribeSignal(netWeights[source.Id].Strongest);
-                    reasons.Add((ContentWeight * content, $"Volite žanr „{genreName}” – {verb} „{source.Title}”."));
+                    reasons.Add((ContentWeight * content, $"Pretraživali ste žanr „{genreName}”."));
+                }
+                else
+                {
+                    var source = books[entry.SourceBookId];
+
+                    if (source.Id != book.Id)
+                    {
+                        var verb = DescribeSignal(netWeights[source.Id].Strongest);
+                        reasons.Add((ContentWeight * content, $"Volite žanr „{genreName}” – {verb} „{source.Title}”."));
+                    }
                 }
             }
 

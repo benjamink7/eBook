@@ -37,23 +37,25 @@ public class RecommendationService : IRecommendationService
                 GenreIds = book.BookGenres.Select(bg => bg.GenreId).ToList(),
                 AverageRating = book.Reviews.Average(review => (double?)review.Rating),
                 ReviewCount = book.Reviews.Count,
-                ReaderCount = book.ReadingProgresses.Count
+                ReaderCount = book.ReadingProgresses.Count,
+                book.CreatedAt
             })
             .ToListAsync();
 
         var bookInfos = books
             .Select(book => new BookInfo(
                 book.Id, book.Title, book.AuthorName, book.AuthorId, book.GenreIds,
-                book.AverageRating, book.ReviewCount, book.ReaderCount))
+                book.AverageRating, book.ReviewCount, book.ReaderCount, book.CreatedAt))
             .ToList();
 
         var genreNames = await _db.Genres.AsNoTracking().ToDictionaryAsync(genre => genre.Id, genre => genre.Name);
 
         var signals = await LoadUserSignalsAsync(userId, bookInfos);
         var othersPositive = await LoadOtherUsersPositiveBooksAsync(userId);
+        var searchedGenreIds = await LoadSearchedGenreIdsAsync(userId);
 
         var outcome = RecommendationEngine.Recommend(
-            new RecommendationInput(bookInfos, genreNames, signals, othersPositive), request.Count);
+            new RecommendationInput(bookInfos, genreNames, signals, othersPositive, searchedGenreIds), request.Count);
 
         var bookIds = outcome.Items.Select(item => item.BookId).ToList();
 
@@ -119,6 +121,9 @@ public class RecommendationService : IRecommendationService
             .Take(RecentSearchesConsidered)
             .ToListAsync();
 
+        // Pretraga samo po zanru se biljezi s praznim tekstom; takav upit ne smije odgovarati svim knjigama.
+        recentQueries = recentQueries.Where(query => !string.IsNullOrWhiteSpace(query)).ToList();
+
         var searchedBookIds = books
             .Where(book => recentQueries.Any(query =>
                 book.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
@@ -128,6 +133,18 @@ public class RecommendationService : IRecommendationService
         signals.AddRange(searchedBookIds.Select(bookId => new UserSignal(bookId, SignalKind.Search)));
 
         return signals;
+    }
+
+    // Zanrovi odabrani u nedavnim pretragama (slab signal interesa).
+    private Task<List<int>> LoadSearchedGenreIdsAsync(int userId)
+    {
+        return _db.SearchHistories.AsNoTracking()
+            .Where(history => history.UserId == userId && history.GenreId != null)
+            .OrderByDescending(history => history.CreatedAt)
+            .Take(RecentSearchesConsidered)
+            .Select(history => history.GenreId!.Value)
+            .Distinct()
+            .ToListAsync();
     }
 
     // Knjige koje su drugi korisnici visoko ocijenili, dodali u favorite ili procitali do kraja.

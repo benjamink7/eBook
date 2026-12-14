@@ -121,6 +121,65 @@ public static class DbSeeder
             };
         }).ToList();
 
+        // Demonstracijski citaoci s ocjenama, favoritima i napretkom, da preporucivac ima podatke za rad.
+        // Korisnik "mobile" namjerno nema interakcija, pa pokazuje preporuke za novog korisnika.
+        var demoReaders = new[] { ("Ana", "ana"), ("Emir", "emir"), ("Lejla", "lejla") }
+            .Select(entry =>
+            {
+                var (hash, salt) = PasswordHasher.Hash(DefaultPassword);
+
+                return new User
+                {
+                    FirstName = entry.Item1, LastName = "Demo", Email = $"{entry.Item2}@ebook.ba", Username = entry.Item2,
+                    PasswordHash = hash, PasswordSalt = salt, City = sarajevo, CreatedAt = now,
+                    UserRoles = { new UserRole { Role = userRole } }
+                };
+            })
+            .ToDictionary(user => user.Username);
+
+        Book Pick(string coverName) => books[Array.FindIndex(Books, seed => seed.CoverName == coverName)];
+
+        var reviews = new List<Review>();
+        var favorites = new List<Favorite>();
+        var progresses = new List<ReadingProgress>();
+
+        void Interact(string username, string coverName, int? rating = null, bool favorite = false, bool? finished = null)
+        {
+            var user = demoReaders[username];
+            var book = Pick(coverName);
+
+            if (rating is not null)
+            {
+                reviews.Add(new Review { User = user, Book = book, Rating = rating.Value, CreatedAt = now });
+            }
+
+            if (favorite)
+            {
+                favorites.Add(new Favorite { User = user, Book = book, CreatedAt = now });
+            }
+
+            if (finished is not null)
+            {
+                progresses.Add(new ReadingProgress
+                {
+                    User = user, Book = book, IsFinished = finished.Value, LastReadAt = now,
+                    CurrentPage = finished.Value ? book.PageCount : Math.Min(3, book.PageCount)
+                });
+            }
+        }
+
+        Interact("ana", "frankenstein", rating: 5, favorite: true, finished: true);
+        Interact("ana", "dracula", rating: 5, favorite: true, finished: false);
+        Interact("ana", "pride", rating: 4, finished: true);
+        Interact("emir", "studyinscarlet", rating: 5, finished: true);
+        Interact("emir", "timemachine", rating: 4, finished: true);
+        Interact("emir", "leagues", rating: 5, favorite: true, finished: false);
+        Interact("emir", "frankenstein", rating: 4, finished: false);
+        Interact("lejla", "pride", rating: 5, favorite: true, finished: true);
+        Interact("lejla", "dorian", rating: 5, favorite: true, finished: false);
+        Interact("lejla", "crime", rating: 2, finished: false);
+        Interact("lejla", "metamorphosis", rating: 4, finished: true);
+
         var news = new List<News>
         {
             new()
@@ -141,8 +200,12 @@ public static class DbSeeder
         db.AddRange(cities);
         db.AddRange(genres.Values);
         db.AddRange(admin, reader);
+        db.AddRange(demoReaders.Values);
         db.AddRange(plans);
         db.AddRange(books);
+        db.AddRange(reviews);
+        db.AddRange(favorites);
+        db.AddRange(progresses);
         db.AddRange(news);
 
         await db.SaveChangesAsync();

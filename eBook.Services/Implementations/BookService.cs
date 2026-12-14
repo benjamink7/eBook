@@ -310,12 +310,15 @@ public class BookService : IBookService
     // Pretrage obicnih korisnika se pamte; to su stvarni podaci za preporuke.
     private async Task RecordSearchAsync(BookSearchRequest request)
     {
-        if (_currentUser.IsAdmin || request.Page != 1 || string.IsNullOrWhiteSpace(request.Search))
+        var hasText = !string.IsNullOrWhiteSpace(request.Search);
+
+        // Pretraga se biljezi i kada je odabran samo zanr, jer je i to signal interesa.
+        if (_currentUser.IsAdmin || request.Page != 1 || (!hasText && !request.GenreId.HasValue))
         {
             return;
         }
 
-        var term = request.Search.Trim();
+        var term = request.Search?.Trim() ?? string.Empty;
         var genreExists = request.GenreId.HasValue && await _db.Genres.AnyAsync(genre => genre.Id == request.GenreId.Value);
 
         _db.SearchHistories.Add(new SearchHistory
