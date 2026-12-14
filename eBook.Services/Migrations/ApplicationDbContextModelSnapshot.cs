@@ -333,12 +333,19 @@ namespace eBook.Services.Migrations
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("RefundReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<decimal?>("RefundedAmount")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
 
                     b.Property<DateTime?>("RefundedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<int?>("RefundedByUserId")
+                        .HasColumnType("int");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -359,6 +366,8 @@ namespace eBook.Services.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RefundedByUserId");
 
                     b.HasIndex("StripePaymentIntentId")
                         .IsUnique();
@@ -510,6 +519,9 @@ namespace eBook.Services.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("DurationInMonths")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("EndDate")
                         .HasColumnType("datetime2");
 
@@ -526,8 +538,8 @@ namespace eBook.Services.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("StatusChangeNote")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
 
                     b.Property<DateTime?>("StatusChangedAt")
                         .HasColumnType("datetime2");
@@ -602,8 +614,8 @@ namespace eBook.Services.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("Note")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
 
                     b.Property<int>("SubscriptionId")
                         .HasColumnType("int");
@@ -807,6 +819,11 @@ namespace eBook.Services.Migrations
 
             modelBuilder.Entity("eBook.Services.Database.Payment", b =>
                 {
+                    b.HasOne("eBook.Services.Database.User", null)
+                        .WithMany()
+                        .HasForeignKey("RefundedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("eBook.Services.Database.Subscription", "Subscription")
                         .WithMany("Payments")
                         .HasForeignKey("SubscriptionId")

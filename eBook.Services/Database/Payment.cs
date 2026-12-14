@@ -14,6 +14,10 @@ public class Payment
     public DateTime CreatedAt { get; set; }
     public DateTime? PaidAt { get; set; }
     public DateTime? RefundedAt { get; set; }
+    public string? RefundReason { get; set; }
+
+    // Null znaci da je povrat izvrsen izvan aplikacije (npr. direktno u Stripe-u).
+    public int? RefundedByUserId { get; set; }
 
     public int UserId { get; set; }
     public User User { get; set; } = null!;

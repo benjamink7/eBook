@@ -327,7 +327,7 @@ public class BookService : IBookService
 
         return await _db.Subscriptions.AnyAsync(subscription =>
             subscription.UserId == userId
-            && subscription.Status == SubscriptionStatus.Active
+            && (subscription.Status == SubscriptionStatus.Active || subscription.Status == SubscriptionStatus.Cancelled)
             && subscription.EndDate > now);
     }
 

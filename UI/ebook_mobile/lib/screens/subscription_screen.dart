@@ -21,6 +21,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  SubscriptionPlan? _failedPlan;
+  String? _failureReason;
 
   @override
   void initState() {
@@ -62,7 +64,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Future<void> _buy(SubscriptionPlan plan) async {
     final api = context.read<AuthProvider>().api;
 
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _failedPlan = null;
+      _failureReason = null;
+    });
 
     try {
       final checkout = await api.post('/api/Subscriptions/checkout', body: {'planId': plan.id}) as Map<String, dynamic>;
@@ -85,8 +91,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           : 'Plaćanje se obrađuje. Status će se uskoro ažurirati.');
       await _load();
     } on StripeException catch (e) {
-      if (e.error.code != FailureCode.Canceled) {
-        showMessage(e.error.localizedMessage ?? 'Plaćanje nije uspjelo.');
+      if (e.error.code != FailureCode.Canceled && mounted) {
+        setState(() {
+          _failedPlan = plan;
+          _failureReason = e.error.localizedMessage;
+        });
       }
     } on ApiException catch (e) {
       showMessage(e.message);
@@ -100,7 +109,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Future<void> _cancel(Subscription subscription) async {
     final reason = await showDialog<String>(
       context: context,
-      builder: (context) => const _CancelDialog(),
+      builder: (context) => _CancelDialog(endDate: subscription.endDate),
     );
 
     if (reason == null || !mounted) {
@@ -114,7 +123,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           .read<AuthProvider>()
           .api
           .post('/api/Subscriptions/${subscription.id}/cancel', body: {'reason': reason});
-      showMessage('Pretplata je otkazana.');
+      showMessage('Pretplata je otkazana. Pristup ostaje do datuma isteka.');
       await _load();
     } on ApiException catch (e) {
       showMessage(e.message);
@@ -144,8 +153,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    if (_current != null && _current!.isActive) _currentCard(_current!),
-                    if (_current == null || !_current!.isActive) ...[
+                    if (_current != null && _current!.hasAccess) _currentCard(_current!),
+                    if (_current == null || !_current!.hasAccess) ...[
+                      if (_failedPlan != null) _failureCard(_failedPlan!),
                       Text('Odaberite plan', style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 8),
                       for (final plan in _plans) _planCard(plan),
@@ -168,17 +178,62 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               children: [
                 Icon(Icons.workspace_premium, color: Colors.amber.shade800),
                 const SizedBox(width: 8),
-                Text('Premium je aktivan', style: Theme.of(context).textTheme.titleMedium),
+                Text(subscription.isCancelled ? 'Pretplata je otkazana' : 'Premium je aktivan',
+                    style: Theme.of(context).textTheme.titleMedium),
               ],
             ),
             const SizedBox(height: 8),
             Text('Plan: ${subscription.planName}'),
             if (subscription.startDate != null) Text('Početak: ${format.format(subscription.startDate!)}'),
-            if (subscription.endDate != null) Text('Ističe: ${format.format(subscription.endDate!)}'),
+            if (subscription.endDate != null)
+              Text(subscription.isCancelled
+                  ? 'Pristup Premium sadržaju ostaje do: ${format.format(subscription.endDate!)}'
+                  : 'Ističe: ${format.format(subscription.endDate!)}'),
+            if (subscription.isActive) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _cancel(subscription),
+                child: const Text('Otkaži pretplatu'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _failureCard(SubscriptionPlan plan) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      color: scheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.error_outline, color: scheme.onErrorContainer),
+                const SizedBox(width: 8),
+                Text('Transakcija nije uspjela',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(color: scheme.onErrorContainer)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Plaćanje nije izvršeno, a pretplata "${plan.name}" nije aktivirana. '
+              'Provjerite podatke kartice ili pokušajte s drugom karticom.',
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
+            if (_failureReason != null) ...[
+              const SizedBox(height: 4),
+              Text('Razlog: $_failureReason', style: TextStyle(color: scheme.onErrorContainer)),
+            ],
             const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: _busy ? null : () => _cancel(subscription),
-              child: const Text('Otkaži pretplatu'),
+            FilledButton(
+              onPressed: _busy ? null : () => _buy(plan),
+              child: const Text('Pokušaj ponovo'),
             ),
           ],
         ),
@@ -196,10 +251,15 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             Text(plan.name, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text('${plan.price.toStringAsFixed(2)} ${plan.currency}', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text('Trajanje: ${plan.durationLabel}'),
             if (plan.description != null) ...[
               const SizedBox(height: 4),
               Text(plan.description!),
             ],
+            const SizedBox(height: 8),
+            const _Benefit('Čitanje svih Premium knjiga u katalogu'),
+            const _Benefit('Obavijest prije isteka pretplate'),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: _busy ? null : () => _buy(plan),
@@ -214,8 +274,31 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   }
 }
 
+class _Benefit extends StatelessWidget {
+  const _Benefit(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.check, size: 18, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 6),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
+  }
+}
+
 class _CancelDialog extends StatefulWidget {
-  const _CancelDialog();
+  const _CancelDialog({required this.endDate});
+
+  final DateTime? endDate;
 
   @override
   State<_CancelDialog> createState() => _CancelDialogState();
@@ -237,7 +320,16 @@ class _CancelDialogState extends State<_CancelDialog> {
       title: const Text('Otkazivanje pretplate'),
       content: Form(
         key: _formKey,
-        child: TextFormField(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.endDate == null
+                ? 'Novac se ne vraća automatski.'
+                : 'Pristup Premium sadržaju ostaje do ${DateFormat('dd.MM.yyyy.').format(widget.endDate!)}, '
+                    'a novac se ne vraća automatski.'),
+            const SizedBox(height: 12),
+            TextFormField(
           controller: _reason,
           maxLines: 3,
           decoration: const InputDecoration(labelText: 'Razlog otkazivanja'),
@@ -250,6 +342,8 @@ class _CancelDialogState extends State<_CancelDialog> {
 
             return text.length > 500 ? 'Razlog može imati najviše 500 znakova.' : null;
           },
+            ),
+          ],
         ),
       ),
       actions: [

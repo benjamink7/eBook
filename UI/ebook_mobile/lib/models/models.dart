@@ -181,6 +181,19 @@ class SubscriptionPlan {
   final String currency;
   final int durationInMonths;
 
+  String get durationLabel {
+    final lastTwo = durationInMonths % 100;
+    final last = durationInMonths % 10;
+
+    if (last == 1 && lastTwo != 11) {
+      return '$durationInMonths mjesec';
+    }
+
+    return last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)
+        ? '$durationInMonths mjeseca'
+        : '$durationInMonths mjeseci';
+  }
+
   factory SubscriptionPlan.fromJson(Map<String, dynamic> json) => SubscriptionPlan(
         id: json['id'] as int,
         name: json['name'] as String,
@@ -207,6 +220,11 @@ class Subscription {
   final DateTime? endDate;
 
   bool get isActive => status == 'Active';
+  bool get isCancelled => status == 'Cancelled';
+
+  // Otkazana pretplata daje pristup do datuma isteka.
+  bool get hasAccess =>
+      (isActive || isCancelled) && endDate != null && endDate!.isAfter(DateTime.now());
 
   factory Subscription.fromJson(Map<String, dynamic> json) => Subscription(
         id: json['id'] as int,

@@ -8,6 +8,9 @@ public class Subscription
     public SubscriptionStatus Status { get; set; }
     public DateTime? StartDate { get; set; }
     public DateTime? EndDate { get; set; }
+
+    // Trajanje plana u trenutku kupovine; kasnije izmjene plana ne mijenjaju ovu pretplatu.
+    public int DurationInMonths { get; set; }
     public DateTime CreatedAt { get; set; }
 
     // Audit trag promjena statusa.

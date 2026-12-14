@@ -36,8 +36,8 @@ public class StatisticsService : IStatisticsService
 
         var subscriptionDates = await _db.Subscriptions
             .AsNoTracking()
-            .Where(subscription => subscription.CreatedAt >= firstMonth)
-            .Select(subscription => subscription.CreatedAt)
+            .Where(subscription => subscription.StartDate != null && subscription.StartDate >= firstMonth)
+            .Select(subscription => subscription.StartDate!.Value)
             .ToListAsync();
 
         var months = Enumerable.Range(0, MonthsShown)

@@ -35,6 +35,8 @@ public class SubscriptionService : ISubscriptionService
         PaymentStatus = s.Payments.OrderByDescending(p => p.CreatedAt).Select(p => (PaymentStatus?)p.Status).FirstOrDefault()
     };
 
+    private const int MaxReasonLength = 500;
+
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUserService _currentUser;
     private readonly IPaymentGateway _gateway;
@@ -85,11 +87,13 @@ public class SubscriptionService : ISubscriptionService
             ?? throw new NotFoundException("Plan pretplate nije pronađen.");
 
         var hasActive = await _db.Subscriptions.AnyAsync(s =>
-            s.UserId == userId && s.Status == SubscriptionStatus.Active && s.EndDate > now);
+            s.UserId == userId
+            && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Cancelled)
+            && s.EndDate > now);
 
         if (hasActive)
         {
-            throw new BusinessException("Već imate aktivnu pretplatu.");
+            throw new BusinessException("Već imate pretplatu koja je još važeća.");
         }
 
         // Stari neplaceni pokusaji se zatvaraju, da ne ostanu otvorene uplate.
@@ -116,6 +120,7 @@ public class SubscriptionService : ISubscriptionService
         {
             UserId = userId,
             SubscriptionPlanId = plan.Id,
+            DurationInMonths = plan.DurationInMonths,
             Status = SubscriptionStatus.Pending,
             CreatedAt = now,
             StatusChangedAt = now,
@@ -192,7 +197,9 @@ public class SubscriptionService : ISubscriptionService
 
         return await _db.Subscriptions
             .AsNoTracking()
-            .Where(s => s.UserId == userId && s.Status == SubscriptionStatus.Active && s.EndDate > now)
+            .Where(s => s.UserId == userId
+                && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Cancelled)
+                && s.EndDate > now)
             .OrderByDescending(s => s.EndDate)
             .Select(ToResponse)
             .FirstOrDefaultAsync();
@@ -222,7 +229,9 @@ public class SubscriptionService : ISubscriptionService
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var term = request.Search.Trim();
-            query = query.Where(s => s.User.Username.Contains(term) || s.User.Email.Contains(term));
+            query = query.Where(s => s.User.Username.Contains(term)
+                || s.User.Email.Contains(term)
+                || s.SubscriptionPlan.Name.Contains(term));
         }
 
         return query
@@ -264,7 +273,7 @@ public class SubscriptionService : ISubscriptionService
     {
         var userId = _currentUser.UserId;
         var now = DateTime.UtcNow;
-        var reason = request.Reason.Trim();
+        var reason = ValidateReason(request.Reason);
 
         var subscription = await _db.Subscriptions
             .Include(s => s.SubscriptionPlan)
@@ -283,10 +292,14 @@ public class SubscriptionService : ISubscriptionService
         subscription.CancelledAt = now;
         subscription.CancellationReason = reason;
 
+        var accessNote = subscription.EndDate > now
+            ? $" Pristup Premium sadržaju ostaje do {subscription.EndDate:dd.MM.yyyy}, a novac se ne vraća."
+            : string.Empty;
+
         AddNotification(
             subscription.UserId,
             "Pretplata otkazana",
-            $"Vaša pretplata \"{subscription.SubscriptionPlan.Name}\" je otkazana.",
+            $"Vaša pretplata \"{subscription.SubscriptionPlan.Name}\" je otkazana.{accessNote}",
             NotificationType.Subscription,
             now);
 
@@ -302,7 +315,7 @@ public class SubscriptionService : ISubscriptionService
     public async Task<SubscriptionResponse> RefundAsync(int subscriptionId, SubscriptionReasonRequest request)
     {
         var adminId = _currentUser.UserId;
-        var reason = request.Reason.Trim();
+        var reason = ValidateReason(request.Reason);
 
         var payment = await _db.Payments
             .Include(p => p.Subscription).ThenInclude(s => s.SubscriptionPlan)
@@ -315,7 +328,7 @@ public class SubscriptionService : ISubscriptionService
         // Vraca se tacno onaj iznos koji je stvarno naplacen, a ne trenutna cijena plana.
         var refundId = await _gateway.RefundAsync(payment.StripePaymentIntentId, ToMinorUnits(payment.Amount), payment.Id);
 
-        await ApplyRefundAsync(payment, refundId, payment.Amount, $"Refund: {reason}", adminId);
+        await ApplyRefundAsync(payment, refundId, payment.Amount, reason, adminId);
 
         return await GetResponseAsync(subscriptionId);
     }
@@ -358,7 +371,13 @@ public class SubscriptionService : ISubscriptionService
         {
             SubscriptionStateMachine.Transition(subscription, SubscriptionStatus.Active, "Plaćanje potvrđeno.", now, null);
             subscription.StartDate = now;
-            subscription.EndDate = now.AddMonths(subscription.SubscriptionPlan.DurationInMonths);
+            
+            // Trajanje je sacuvano pri kupovini; plan se koristi samo za pretplate nastale prije ove izmjene.
+            var months = subscription.DurationInMonths > 0
+                ? subscription.DurationInMonths
+                : subscription.SubscriptionPlan.DurationInMonths;
+            subscription.DurationInMonths = months;
+            subscription.EndDate = now.AddMonths(months);
 
             AddNotification(
                 payment.UserId,
@@ -423,10 +442,10 @@ public class SubscriptionService : ISubscriptionService
             return;
         }
 
-        await ApplyRefundAsync(payment, null, amountRefundedMinor / 100m, "Refund izvršen u Stripe-u.", null);
+        await ApplyRefundAsync(payment, null, amountRefundedMinor / 100m, "Povrat izvršen u Stripe-u.", null);
     }
 
-    private async Task ApplyRefundAsync(Payment payment, string? refundId, decimal amount, string note, int? changedByUserId)
+    private async Task ApplyRefundAsync(Payment payment, string? refundId, decimal amount, string reason, int? changedByUserId)
     {
         var now = DateTime.UtcNow;
         var subscription = payment.Subscription;
@@ -435,12 +454,36 @@ public class SubscriptionService : ISubscriptionService
         payment.StripeRefundId = refundId;
         payment.RefundedAmount = amount;
         payment.RefundedAt = now;
+        payment.RefundReason = reason;
+        payment.RefundedByUserId = changedByUserId;
+
+        var note = $"Povrat novca: {reason}";
 
         if (SubscriptionStateMachine.CanTransition(subscription.Status, SubscriptionStatus.Cancelled))
         {
             SubscriptionStateMachine.Transition(subscription, SubscriptionStatus.Cancelled, note, now, changedByUserId);
             subscription.CancelledAt = now;
-            subscription.CancellationReason = note;
+            subscription.CancellationReason = reason;
+        }
+        else if (subscription.Status == SubscriptionStatus.Cancelled)
+        {
+            // Pretplata je ranije otkazana (pristup je trajao do isteka); povrat ostaje u historiji.
+            subscription.StatusHistory.Add(new SubscriptionStatusHistory
+            {
+                FromStatus = SubscriptionStatus.Cancelled,
+                ToStatus = SubscriptionStatus.Cancelled,
+                Note = note,
+                ChangedAt = now,
+                ChangedByUserId = changedByUserId
+            });
+            subscription.StatusChangedAt = now;
+            subscription.StatusChangeNote = note;
+        }
+
+        // Povrat novca prekida pristup odmah.
+        if (subscription.EndDate > now)
+        {
+            subscription.EndDate = now;
         }
 
         AddNotification(
@@ -497,6 +540,19 @@ public class SubscriptionService : ISubscriptionService
         {
             _logger.LogError(ex, "Slanje e-mail poruke na RabbitMQ nije uspjelo za korisnika {UserId}.", user.Id);
         }
+    }
+
+    // Duzina se provjerava prije bilo kojeg poziva Stripe-u, da povrat ne uspije u Stripe-u a pada pri upisu u bazu.
+    private static string ValidateReason(string? reason)
+    {
+        var trimmed = reason?.Trim() ?? string.Empty;
+
+        if (trimmed.Length < 3 || trimmed.Length > MaxReasonLength)
+        {
+            throw new BusinessException($"Razlog mora imati između 3 i {MaxReasonLength} znakova.");
+        }
+
+        return trimmed;
     }
 
     private static long ToMinorUnits(decimal amount) =>

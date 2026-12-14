@@ -126,7 +126,7 @@ public class ApplicationDbContext : DbContext
         modelBuilder.Entity<Subscription>(e =>
         {
             e.Property(x => x.Status).HasConversion<int>();
-            e.Property(x => x.StatusChangeNote).HasMaxLength(500);
+            e.Property(x => x.StatusChangeNote).HasMaxLength(600);
             e.Property(x => x.CancellationReason).HasMaxLength(500);
             e.Property(x => x.RowVersion).IsRowVersion();
             e.HasOne(x => x.User).WithMany(u => u.Subscriptions).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
@@ -138,7 +138,7 @@ public class ApplicationDbContext : DbContext
         {
             e.Property(x => x.FromStatus).HasConversion<int?>();
             e.Property(x => x.ToStatus).HasConversion<int>();
-            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.Note).HasMaxLength(600);
             e.HasOne(x => x.Subscription).WithMany(s => s.StatusHistory).HasForeignKey(x => x.SubscriptionId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.ChangedByUser).WithMany().HasForeignKey(x => x.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.SubscriptionId);
@@ -152,6 +152,8 @@ public class ApplicationDbContext : DbContext
             e.Property(x => x.Status).HasConversion<int>();
             e.Property(x => x.StripePaymentIntentId).HasMaxLength(100);
             e.Property(x => x.StripeRefundId).HasMaxLength(100);
+            e.Property(x => x.RefundReason).HasMaxLength(500);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.RefundedByUserId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.StripePaymentIntentId).IsUnique();
             e.HasOne(x => x.User).WithMany(u => u.Payments).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Subscription).WithMany(s => s.Payments).HasForeignKey(x => x.SubscriptionId).OnDelete(DeleteBehavior.Restrict);
