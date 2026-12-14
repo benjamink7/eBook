@@ -25,6 +25,8 @@ public class UserAdminService : IUserAdminService
         CountryName = user.City.Country.Name,
         IsActive = user.IsActive,
         HasActiveSubscription = user.Subscriptions.Any(s => s.Status == SubscriptionStatus.Active),
+        // Broj knjiga procitanih do kraja, iz evidencije napretka citanja.
+        BooksRead = user.ReadingProgresses.Count(progress => progress.IsFinished),
         Roles = user.UserRoles.Select(userRole => userRole.Role.Name).ToList(),
         CreatedAt = user.CreatedAt
     };

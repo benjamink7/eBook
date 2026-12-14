@@ -10,6 +10,7 @@ import '../core/uploads.dart';
 import '../core/validators.dart';
 import '../models/models.dart';
 import '../widgets/auth_image.dart';
+import '../widgets/image_change_preview.dart';
 import '../widgets/paged_table.dart';
 import '../widgets/save_dialog.dart';
 
@@ -389,6 +390,7 @@ class _BookDialogState extends State<_BookDialog> with SaveDialogMixin {
             ),
           ],
         ),
+        ImageChangePreview(currentUrl: widget.book?.coverUrl, newPath: _coverPath),
         const SizedBox(height: 12),
         Row(
           children: [

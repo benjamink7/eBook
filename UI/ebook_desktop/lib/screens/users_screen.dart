@@ -77,6 +77,7 @@ class _UsersScreenState extends State<UsersScreen> {
               DataColumn(label: Text('Grad')),
               DataColumn(label: Text('Uloga')),
               DataColumn(label: Text('Premium')),
+              DataColumn(label: Text('Pročitano knjiga'), numeric: true),
               DataColumn(label: Text('Aktivan')),
               DataColumn(label: Text('Akcije')),
             ],
@@ -87,6 +88,7 @@ class _UsersScreenState extends State<UsersScreen> {
               DataCell(Text('${user.cityName}, ${user.countryName}')),
               DataCell(Text(user.roles.join(', '))),
               DataCell(Icon(user.hasActiveSubscription ? Icons.workspace_premium : Icons.remove)),
+              DataCell(Text('${user.booksRead}')),
               DataCell(Icon(user.isActive ? Icons.check_circle : Icons.cancel_outlined)),
               DataCell(TextButton(
                 onPressed: () => _toggle(user),

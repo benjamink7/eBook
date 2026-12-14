@@ -9,6 +9,7 @@ import '../core/uploads.dart';
 import '../core/validators.dart';
 import '../models/models.dart';
 import '../widgets/auth_image.dart';
+import '../widgets/image_change_preview.dart';
 import '../widgets/paged_table.dart';
 import '../widgets/save_dialog.dart';
 
@@ -163,6 +164,7 @@ class _NewsDialogState extends State<_NewsDialog> with SaveDialogMixin {
             ),
           ],
         ),
+        ImageChangePreview(currentUrl: widget.news?.imageUrl, newPath: _imagePath),
       ],
       onSave: () => submit(() async {
         if (!_isEdit && _imagePath == null) {

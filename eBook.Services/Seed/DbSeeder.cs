@@ -142,6 +142,7 @@ public static class DbSeeder
         var reviews = new List<Review>();
         var favorites = new List<Favorite>();
         var progresses = new List<ReadingProgress>();
+        var activities = new List<ReadingActivity>();
 
         void Interact(string username, string coverName, int? rating = null, bool favorite = false, bool? finished = null)
         {
@@ -163,8 +164,10 @@ public static class DbSeeder
                 progresses.Add(new ReadingProgress
                 {
                     User = user, Book = book, IsFinished = finished.Value, LastReadAt = now,
+                    FinishedAt = finished.Value ? now : null,
                     CurrentPage = finished.Value ? book.PageCount : Math.Min(3, book.PageCount)
                 });
+                activities.Add(new ReadingActivity { User = user, Book = book, ReadDate = now.Date });
             }
         }
 
@@ -206,6 +209,7 @@ public static class DbSeeder
         db.AddRange(reviews);
         db.AddRange(favorites);
         db.AddRange(progresses);
+        db.AddRange(activities);
         db.AddRange(news);
 
         await db.SaveChangesAsync();

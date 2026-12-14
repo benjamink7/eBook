@@ -191,6 +191,7 @@ class AdminUser {
     required this.countryName,
     required this.isActive,
     required this.hasActiveSubscription,
+    required this.booksRead,
     required this.roles,
   });
 
@@ -203,6 +204,7 @@ class AdminUser {
   final String countryName;
   final bool isActive;
   final bool hasActiveSubscription;
+  final int booksRead;
   final List<String> roles;
 
   String get fullName => '$firstName $lastName';
@@ -217,6 +219,7 @@ class AdminUser {
         countryName: json['countryName'] as String,
         isActive: json['isActive'] as bool,
         hasActiveSubscription: json['hasActiveSubscription'] as bool,
+        booksRead: json['booksRead'] as int? ?? 0,
         roles: List<String>.from(json['roles'] as List),
       );
 }

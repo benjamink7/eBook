@@ -81,15 +81,25 @@ public class ReportService : IReportService
                 Title = book.Title,
                 AuthorName = book.Author.FirstName + " " + book.Author.LastName,
                 AccessType = book.AccessType,
-                Readers = book.ReadingProgresses.Count(progress => progress.LastReadAt >= from && progress.LastReadAt < toExclusive),
+                // Citaoci su razliciti korisnici koji su knjigu citali (otvorili ili nastavili) u periodu.
+                Readers = book.ReadingActivities
+                    .Where(activity => activity.ReadDate >= from && activity.ReadDate < toExclusive)
+                    .Select(activity => activity.UserId)
+                    .Distinct()
+                    .Count(),
+                // Zavrsena citanja se broje prema datumu zavrsetka, a ne prema zadnjem nastavku citanja.
                 FinishedCount = book.ReadingProgresses.Count(progress =>
-                    progress.IsFinished && progress.LastReadAt >= from && progress.LastReadAt < toExclusive),
+                    progress.IsFinished
+                    && (progress.FinishedAt ?? progress.LastReadAt) >= from
+                    && (progress.FinishedAt ?? progress.LastReadAt) < toExclusive),
                 ReviewCount = book.Reviews.Count(review => review.CreatedAt >= from && review.CreatedAt < toExclusive),
                 AverageRating = book.Reviews
                     .Where(review => review.CreatedAt >= from && review.CreatedAt < toExclusive)
                     .Average(review => (double?)review.Rating),
                 FavoritesCount = book.Favorites.Count(favorite => favorite.CreatedAt >= from && favorite.CreatedAt < toExclusive)
             })
+            // Knjige koje u periodu niko nije citao se izostavljaju iz izvjestaja.
+            .Where(row => row.Readers > 0)
             .OrderByDescending(row => row.Readers)
             .ThenByDescending(row => row.ReviewCount)
             .ThenBy(row => row.Title)

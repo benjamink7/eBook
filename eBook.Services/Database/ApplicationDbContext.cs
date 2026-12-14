@@ -26,6 +26,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<SubscriptionStatusHistory> SubscriptionStatusHistories => Set<SubscriptionStatusHistory>();
     public DbSet<ReadingProgress> ReadingProgresses => Set<ReadingProgress>();
+    public DbSet<ReadingActivity> ReadingActivities => Set<ReadingActivity>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Favorite> Favorites => Set<Favorite>();
     public DbSet<SearchHistory> SearchHistories => Set<SearchHistory>();
@@ -157,6 +158,15 @@ public class ApplicationDbContext : DbContext
             e.HasIndex(x => x.StripePaymentIntentId).IsUnique();
             e.HasOne(x => x.User).WithMany(u => u.Payments).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Subscription).WithMany(s => s.Payments).HasForeignKey(x => x.SubscriptionId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ReadingActivity>(e =>
+        {
+            e.Property(x => x.ReadDate).HasColumnType("date");
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Book).WithMany(b => b.ReadingActivities).HasForeignKey(x => x.BookId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.UserId, x.BookId, x.ReadDate }).IsUnique();
+            e.HasIndex(x => new { x.BookId, x.ReadDate });
         });
 
         modelBuilder.Entity<ReadingProgress>(e =>

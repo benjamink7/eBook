@@ -379,6 +379,33 @@ namespace eBook.Services.Migrations
                     b.ToTable("Payments");
                 });
 
+            modelBuilder.Entity("eBook.Services.Database.ReadingActivity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BookId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ReadDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookId", "ReadDate");
+
+                    b.HasIndex("UserId", "BookId", "ReadDate")
+                        .IsUnique();
+
+                    b.ToTable("ReadingActivities");
+                });
+
             modelBuilder.Entity("eBook.Services.Database.ReadingProgress", b =>
                 {
                     b.Property<int>("Id")
@@ -392,6 +419,9 @@ namespace eBook.Services.Migrations
 
                     b.Property<int>("CurrentPage")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<bool>("IsFinished")
                         .HasColumnType("bit");
@@ -841,6 +871,25 @@ namespace eBook.Services.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("eBook.Services.Database.ReadingActivity", b =>
+                {
+                    b.HasOne("eBook.Services.Database.Book", "Book")
+                        .WithMany("ReadingActivities")
+                        .HasForeignKey("BookId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("eBook.Services.Database.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Book");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("eBook.Services.Database.ReadingProgress", b =>
                 {
                     b.HasOne("eBook.Services.Database.Book", "Book")
@@ -976,6 +1025,8 @@ namespace eBook.Services.Migrations
                     b.Navigation("Favorites");
 
                     b.Navigation("Pages");
+
+                    b.Navigation("ReadingActivities");
 
                     b.Navigation("ReadingProgresses");
 

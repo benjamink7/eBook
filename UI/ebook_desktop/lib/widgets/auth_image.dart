@@ -4,12 +4,13 @@ import 'package:provider/provider.dart';
 import '../core/auth_provider.dart';
 
 class AuthImage extends StatelessWidget {
-  const AuthImage({super.key, required this.url, this.width = 40, this.height = 56, this.version = 0});
+  const AuthImage({super.key, required this.url, this.width = 40, this.height = 56, this.version = 0, this.fit = BoxFit.cover});
 
   final String? url;
   final double width;
   final double height;
   final int version;
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +33,7 @@ class AuthImage extends StatelessWidget {
         headers: api.authHeaders,
         width: width,
         height: height,
-        fit: BoxFit.cover,
+        fit: fit,
         errorBuilder: (_, _, _) => placeholder,
       ),
     );

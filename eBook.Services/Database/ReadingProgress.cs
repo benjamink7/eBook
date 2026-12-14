@@ -5,6 +5,9 @@ public class ReadingProgress
     public int Id { get; set; }
     public int CurrentPage { get; set; }
     public bool IsFinished { get; set; }
+
+    // Kada je knjiga prvi put procitana do kraja; ne mijenja se pri ponovnom citanju.
+    public DateTime? FinishedAt { get; set; }
     public DateTime LastReadAt { get; set; }
 
     public int UserId { get; set; }

@@ -20,6 +20,7 @@ public class Book
     public ICollection<BookGenre> BookGenres { get; set; } = new List<BookGenre>();
     public ICollection<BookPage> Pages { get; set; } = new List<BookPage>();
     public ICollection<ReadingProgress> ReadingProgresses { get; set; } = new List<ReadingProgress>();
+    public ICollection<ReadingActivity> ReadingActivities { get; set; } = new List<ReadingActivity>();
     public ICollection<Review> Reviews { get; set; } = new List<Review>();
     public ICollection<Favorite> Favorites { get; set; } = new List<Favorite>();
 }

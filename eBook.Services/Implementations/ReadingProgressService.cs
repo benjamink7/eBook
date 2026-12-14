@@ -71,10 +71,27 @@ public class ReadingProgressService : IReadingProgressService
             _db.ReadingProgresses.Add(progress);
         }
 
+        var now = DateTime.UtcNow;
+
+        // IsFinished znaci "knjiga je bar jednom procitana do kraja" i ne ponistava se; CurrentPage je zasebno mjesto gdje je korisnik stao.
         progress.CurrentPage = request.CurrentPage;
-        // IsFinished znaci "knjiga je bar jednom procitana do kraja" i ne poništava se; CurrentPage je zasebno mjesto gdje je korisnik stao.
-        progress.IsFinished = progress.IsFinished || request.CurrentPage >= page.TotalPages;
-        progress.LastReadAt = DateTime.UtcNow;
+        progress.LastReadAt = now;
+
+        if (!progress.IsFinished && request.CurrentPage >= page.TotalPages)
+        {
+            progress.IsFinished = true;
+            progress.FinishedAt = now;
+        }
+
+        // Jedan zapis po danu citanja, za izvjestaje po periodu.
+        var today = now.Date;
+        var alreadyRecorded = await _db.ReadingActivities.AnyAsync(activity =>
+            activity.UserId == userId && activity.BookId == request.BookId && activity.ReadDate == today);
+
+        if (!alreadyRecorded)
+        {
+            _db.ReadingActivities.Add(new ReadingActivity { UserId = userId, BookId = request.BookId, ReadDate = today });
+        }
 
         await _db.SaveChangesAsync();
 
