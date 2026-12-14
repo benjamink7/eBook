@@ -9,6 +9,7 @@ using eBook.Services.Database;
 using eBook.Services.Extensions;
 using eBook.Services.Files;
 using eBook.Services.Interfaces;
+using eBook.Services.Subscriptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace eBook.Services.Implementations;
@@ -24,6 +25,7 @@ public class BookService : IBookService
         Title = book.Title,
         AuthorName = book.Author.FirstName + " " + book.Author.LastName,
         PublishedYear = book.PublishedYear,
+        Description = book.Description,
         AccessType = book.AccessType,
         IsActive = book.IsActive,
         HasCover = book.CoverImage != null,
@@ -58,7 +60,10 @@ public class BookService : IBookService
                 book.Title.Contains(term)
                 || book.Author.FirstName.Contains(term)
                 || book.Author.LastName.Contains(term)
-                || (book.Author.FirstName + " " + book.Author.LastName).Contains(term));
+                || (book.Author.FirstName + " " + book.Author.LastName).Contains(term)
+                // Kljucne rijeci se traze i u opisu knjige i u nazivima zanrova.
+                || book.Description.Contains(term)
+                || book.BookGenres.Any(bg => bg.Genre.Name.Contains(term)));
         }
 
         if (request.GenreId.HasValue)
@@ -87,7 +92,10 @@ public class BookService : IBookService
 
         await RecordSearchAsync(request);
 
-        return await ordered.Select(ListItemProjection).ToPagedResultAsync(request);
+        var result = await ordered.Select(ListItemProjection).ToPagedResultAsync(request);
+        PremiumAccess.ApplyTo(result.Items, await HasPremiumAccessAsync());
+
+        return result;
     }
 
     public async Task<BookDetailsResponse> GetByIdAsync(int id)
@@ -321,21 +329,7 @@ public class BookService : IBookService
         await _db.SaveChangesAsync();
     }
 
-    private async Task<bool> HasPremiumAccessAsync()
-    {
-        if (_currentUser.IsAdmin)
-        {
-            return true;
-        }
-
-        var userId = _currentUser.UserId;
-        var now = DateTime.UtcNow;
-
-        return await _db.Subscriptions.AnyAsync(subscription =>
-            subscription.UserId == userId
-            && (subscription.Status == SubscriptionStatus.Active || subscription.Status == SubscriptionStatus.Cancelled)
-            && subscription.EndDate > now);
-    }
+    private Task<bool> HasPremiumAccessAsync() => PremiumAccess.HasAsync(_db, _currentUser);
 
     private async Task ValidateReferencesAsync(BookUpsertRequest request)
     {

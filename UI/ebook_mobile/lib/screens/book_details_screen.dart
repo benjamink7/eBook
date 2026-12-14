@@ -8,6 +8,7 @@ import '../core/navigation.dart';
 import '../models/models.dart';
 import '../widgets/book_cover.dart';
 import 'reader_screen.dart';
+import 'subscription_screen.dart';
 
 class BookDetailsScreen extends StatefulWidget {
   const BookDetailsScreen({super.key, required this.bookId});
@@ -189,6 +190,15 @@ class _BookDetailsScreenState extends State<BookDetailsScreen> {
     }
   }
 
+  Future<void> _openSubscription() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SubscriptionScreen()));
+
+    // Nakon kupovine knjiga postaje dostupna za citanje.
+    if (mounted) {
+      await _load();
+    }
+  }
+
   Future<void> _openReader() async {
     await Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => ReaderScreen(bookId: widget.bookId, title: _book!.title)));
@@ -279,9 +289,20 @@ class _BookDetailsScreenState extends State<BookDetailsScreen> {
         else
           Card(
             color: theme.colorScheme.secondaryContainer,
-            child: const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('Ova knjiga je dostupna samo uz aktivnu Premium pretplatu.'),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Ova knjiga je dostupna samo uz aktivnu Premium pretplatu.'),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: _openSubscription,
+                    icon: const Icon(Icons.workspace_premium),
+                    label: const Text('Aktiviraj pretplatu'),
+                  ),
+                ],
+              ),
             ),
           ),
         const SizedBox(height: 16),

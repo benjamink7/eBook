@@ -78,31 +78,36 @@ class _NewsCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => NewsDetailsScreen(news: news))),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Image.network(
-              api.uri(news.imageUrl).toString(),
-              headers: api.authHeaders,
-              height: 150,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const SizedBox(height: 0),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(news.title, style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text(DateFormat('dd.MM.yyyy.').format(news.createdAt), style: Theme.of(context).textTheme.labelSmall),
-                  const SizedBox(height: 8),
-                  Text(news.content, maxLines: 3, overflow: TextOverflow.ellipsis),
-                ],
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Naslovnica se prikazuje cijela, kao sličica uz tekst novosti.
+              Image.network(
+                api.uri(news.imageUrl).toString(),
+                headers: api.authHeaders,
+                height: 110,
+                width: 75,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const SizedBox(height: 0, width: 0),
               ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(news.title, style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(DateFormat('dd.MM.yyyy.').format(news.createdAt),
+                        style: Theme.of(context).textTheme.labelSmall),
+                    const SizedBox(height: 8),
+                    Text(news.content, maxLines: 3, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -126,7 +131,8 @@ class NewsDetailsScreen extends StatelessWidget {
             api.uri(news.imageUrl).toString(),
             headers: api.authHeaders,
             width: double.infinity,
-            fit: BoxFit.cover,
+            height: 280,
+            fit: BoxFit.contain,
             errorBuilder: (_, _, _) => const SizedBox(height: 0),
           ),
           Padding(

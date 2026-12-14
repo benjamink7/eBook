@@ -48,7 +48,9 @@ class BookListItem {
     required this.title,
     required this.authorName,
     required this.publishedYear,
+    required this.description,
     required this.isPremium,
+    required this.canRead,
     required this.genres,
     required this.averageRating,
     required this.reviewCount,
@@ -59,7 +61,9 @@ class BookListItem {
   final String title;
   final String authorName;
   final int publishedYear;
+  final String description;
   final bool isPremium;
+  final bool canRead;
   final List<String> genres;
   final double? averageRating;
   final int reviewCount;
@@ -70,7 +74,9 @@ class BookListItem {
         title: json['title'] as String,
         authorName: json['authorName'] as String,
         publishedYear: json['publishedYear'] as int,
+        description: json['description'] as String? ?? '',
         isPremium: json['accessType'] == 'Premium',
+        canRead: json['canRead'] as bool? ?? false,
         genres: List<String>.from(json['genres'] as List),
         averageRating: (json['averageRating'] as num?)?.toDouble(),
         reviewCount: json['reviewCount'] as int,

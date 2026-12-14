@@ -2,6 +2,7 @@ using eBook.Model.Recommendations;
 using eBook.Services.Database;
 using eBook.Services.Interfaces;
 using eBook.Services.Recommendations;
+using eBook.Services.Subscriptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace eBook.Services.Implementations;
@@ -61,6 +62,8 @@ public class RecommendationService : IRecommendationService
             .Where(book => bookIds.Contains(book.Id))
             .Select(BookService.ListItemProjection)
             .ToDictionaryAsync(item => item.Id);
+
+        PremiumAccess.ApplyTo(listItems.Values, await PremiumAccess.HasAsync(_db, _currentUser));
 
         return new RecommendationsResponse
         {

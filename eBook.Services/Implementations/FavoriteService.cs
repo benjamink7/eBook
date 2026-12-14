@@ -4,6 +4,7 @@ using eBook.Model.Exceptions;
 using eBook.Services.Database;
 using eBook.Services.Extensions;
 using eBook.Services.Interfaces;
+using eBook.Services.Subscriptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace eBook.Services.Implementations;
@@ -19,17 +20,21 @@ public class FavoriteService : IFavoriteService
         _currentUser = currentUser;
     }
 
-    public Task<PagedResult<BookListItemResponse>> GetAsync(PagedRequest request)
+    public async Task<PagedResult<BookListItemResponse>> GetAsync(PagedRequest request)
     {
         var userId = _currentUser.UserId;
 
-        return _db.Favorites
+        var result = await _db.Favorites
             .AsNoTracking()
             .Where(favorite => favorite.UserId == userId && favorite.Book.IsActive)
             .OrderByDescending(favorite => favorite.CreatedAt)
             .Select(favorite => favorite.Book)
             .Select(BookService.ListItemProjection)
             .ToPagedResultAsync(request);
+
+        PremiumAccess.ApplyTo(result.Items, await PremiumAccess.HasAsync(_db, _currentUser));
+
+        return result;
     }
 
     public async Task AddAsync(int bookId)
