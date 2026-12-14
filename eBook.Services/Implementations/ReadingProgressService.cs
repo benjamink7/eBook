@@ -72,6 +72,7 @@ public class ReadingProgressService : IReadingProgressService
         }
 
         progress.CurrentPage = request.CurrentPage;
+        // IsFinished znaci "knjiga je bar jednom procitana do kraja" i ne poništava se; CurrentPage je zasebno mjesto gdje je korisnik stao.
         progress.IsFinished = progress.IsFinished || request.CurrentPage >= page.TotalPages;
         progress.LastReadAt = DateTime.UtcNow;
 

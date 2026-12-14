@@ -40,6 +40,27 @@ public class ReviewService : IReviewService
             .ToPagedResultAsync(request);
     }
 
+    // Recenzija prijavljenog korisnika se trazi zasebno, bez obzira na njen polozaj u listi svih recenzija.
+    public Task<ReviewResponse?> GetMineAsync(int bookId)
+    {
+        var userId = _currentUser.UserId;
+
+        return _db.Reviews
+            .AsNoTracking()
+            .Where(review => review.BookId == bookId && review.UserId == userId)
+            .Select(review => new ReviewResponse
+            {
+                Id = review.Id,
+                BookId = review.BookId,
+                Username = review.User.Username,
+                Rating = review.Rating,
+                Comment = review.Comment,
+                CreatedAt = review.CreatedAt,
+                IsMine = true
+            })
+            .FirstOrDefaultAsync();
+    }
+
     public async Task<ReviewResponse> UpsertAsync(ReviewUpsertRequest request)
     {
         var userId = _currentUser.UserId;

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api_exception.dart';
 import '../core/auth_provider.dart';
 import '../models/models.dart';
+import 'subscription_screen.dart';
 
 class ReaderScreen extends StatefulWidget {
   const ReaderScreen({super.key, required this.bookId, required this.title});
@@ -23,6 +24,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   bool _dark = false;
   bool _loading = true;
   String? _error;
+  bool _accessDenied = false;
 
   @override
   void initState() {
@@ -41,10 +43,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
       final progress = await api.get('/api/ReadingProgress/${widget.bookId}');
 
       if (progress is Map<String, dynamic>) {
-        _pageNumber = progress['isFinished'] == true ? 1 : progress['currentPage'] as int;
+        // Uvijek se otvara sacuvana stranica, i za vec procitanu knjigu.
+        _pageNumber = progress['currentPage'] as int;
       }
 
-      await _loadPage(_pageNumber, save: false);
+      // Otvaranje knjige se odmah biljezi kao pocetak citanja.
+      await _loadPage(_pageNumber);
     } on ApiException catch (e) {
       if (mounted) {
         setState(() {
@@ -61,6 +65,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _accessDenied = false;
     });
 
     try {
@@ -81,7 +86,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
       });
     } on ApiException catch (e) {
       if (mounted) {
-        setState(() => _error = e.message);
+        setState(() {
+          _error = e.message;
+          _accessDenied = e.statusCode == 403;
+        });
       }
     } finally {
       if (mounted) {
@@ -131,12 +139,42 @@ class _ReaderScreenState extends State<ReaderScreen> {
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(_error!, style: TextStyle(color: foreground), textAlign: TextAlign.center),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_error!, style: TextStyle(color: foreground), textAlign: TextAlign.center),
+                    if (_accessDenied) ...[
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: () => Navigator.of(context)
+                            .pushReplacement(MaterialPageRoute(builder: (_) => const SubscriptionScreen())),
+                        child: const Text('Pretplata'),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             )
           : Column(
               children: [
                 if (_loading) const LinearProgressIndicator(),
+                if (_error != null)
+                  MaterialBanner(
+                    content: Text(_error!),
+                    leading: const Icon(Icons.error_outline),
+                    actions: [
+                      if (_accessDenied)
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pushReplacement(
+                              MaterialPageRoute(builder: (_) => const SubscriptionScreen())),
+                          child: const Text('Pretplata'),
+                        ),
+                      TextButton(
+                        onPressed: () => setState(() => _error = null),
+                        child: const Text('Zatvori'),
+                      ),
+                    ],
+                  ),
                 Expanded(
                   child: page == null
                       ? const SizedBox.shrink()

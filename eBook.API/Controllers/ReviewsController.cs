@@ -24,6 +24,13 @@ public class ReviewsController : ControllerBase
         return Ok(await _reviewService.GetAsync(request));
     }
 
+    [HttpGet("mine/{bookId:int}")]
+    public async Task<ActionResult<ReviewResponse>> GetMine(int bookId)
+    {
+        var review = await _reviewService.GetMineAsync(bookId);
+        return review is null ? NoContent() : Ok(review);
+    }
+
     [HttpPut]
     public async Task<ActionResult<ReviewResponse>> Upsert(ReviewUpsertRequest request)
     {

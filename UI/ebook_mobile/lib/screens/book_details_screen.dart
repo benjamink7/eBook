@@ -19,8 +19,14 @@ class BookDetailsScreen extends StatefulWidget {
 }
 
 class _BookDetailsScreenState extends State<BookDetailsScreen> {
+  static const _reviewsPageSize = 20;
+
   BookDetails? _book;
   List<Review> _reviews = const [];
+  int _reviewPage = 1;
+  bool _loadingMoreReviews = false;
+  bool _hasStartedReading = false;
+  String? _ratingError;
   bool _isFavorite = false;
   bool _loading = true;
   String? _error;
@@ -52,13 +58,15 @@ class _BookDetailsScreenState extends State<BookDetailsScreen> {
     try {
       final results = await Future.wait([
         api.get('/api/Books/${widget.bookId}'),
-        api.get('/api/Reviews', query: {'bookId': widget.bookId, 'pageSize': 50}),
+        api.get('/api/Reviews', query: {'bookId': widget.bookId, 'pageSize': _reviewsPageSize}),
         api.get('/api/Favorites', query: {'pageSize': 100}),
+        api.get('/api/Reviews/mine/${widget.bookId}'),
+        api.get('/api/ReadingProgress/${widget.bookId}'),
       ]);
 
       final reviews = PagedResult.fromJson(results[1], Review.fromJson).items;
       final favorites = PagedResult.fromJson(results[2], BookListItem.fromJson).items;
-      final mine = reviews.where((r) => r.isMine).firstOrNull;
+      final mine = results[3] is Map<String, dynamic> ? Review.fromJson(results[3] as Map<String, dynamic>) : null;
 
       if (!mounted) {
         return;
@@ -67,6 +75,8 @@ class _BookDetailsScreenState extends State<BookDetailsScreen> {
       setState(() {
         _book = BookDetails.fromJson(results[0] as Map<String, dynamic>);
         _reviews = reviews;
+        _reviewPage = 1;
+        _hasStartedReading = results[4] is Map<String, dynamic>;
         _isFavorite = favorites.any((b) => b.id == widget.bookId);
         _rating = mine?.rating ?? 0;
         _comment.text = mine?.comment ?? '';
@@ -102,7 +112,7 @@ class _BookDetailsScreenState extends State<BookDetailsScreen> {
 
   Future<void> _saveReview() async {
     if (_rating == 0) {
-      showMessage('Odaberite ocjenu od 1 do 5.');
+      setState(() => _ratingError = 'Odaberite ocjenu od 1 do 5.');
       return;
     }
 
@@ -123,6 +133,31 @@ class _BookDetailsScreenState extends State<BookDetailsScreen> {
     } finally {
       if (mounted) {
         setState(() => _savingReview = false);
+      }
+    }
+  }
+
+  Future<void> _loadMoreReviews(int totalCount) async {
+    setState(() => _loadingMoreReviews = true);
+
+    try {
+      final json = await context
+          .read<AuthProvider>()
+          .api
+          .get('/api/Reviews', query: {'bookId': widget.bookId, 'page': _reviewPage + 1, 'pageSize': _reviewsPageSize});
+      final more = PagedResult.fromJson(json, Review.fromJson).items;
+
+      if (mounted) {
+        setState(() {
+          _reviews = [..._reviews, ...more];
+          _reviewPage += 1;
+        });
+      }
+    } on ApiException catch (e) {
+      showMessage(e.message);
+    } finally {
+      if (mounted) {
+        setState(() => _loadingMoreReviews = false);
       }
     }
   }
@@ -154,9 +189,14 @@ class _BookDetailsScreenState extends State<BookDetailsScreen> {
     }
   }
 
-  void _openReader() {
-    Navigator.of(context)
+  Future<void> _openReader() async {
+    await Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => ReaderScreen(bookId: widget.bookId, title: _book!.title)));
+
+    // Otvaranje citaca biljezi pocetak citanja, pa se forma za recenziju ponovo provjerava.
+    if (mounted) {
+      await _load();
+    }
   }
 
   @override
@@ -254,12 +294,31 @@ class _BookDetailsScreenState extends State<BookDetailsScreen> {
           children: [
             for (var i = 1; i <= 5; i++)
               IconButton(
-                onPressed: () => setState(() => _rating = i),
+                onPressed: _hasStartedReading
+                    ? () => setState(() {
+                          _rating = i;
+                          _ratingError = null;
+                        })
+                    : null,
                 icon: Icon(i <= _rating ? Icons.star : Icons.star_border, color: Colors.amber),
               ),
           ],
         ),
+        if (_ratingError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(_ratingError!, style: TextStyle(color: theme.colorScheme.error)),
+          ),
+        if (!_hasStartedReading)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Knjigu možete ocijeniti tek nakon što je počnete čitati.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
         TextField(
+          enabled: _hasStartedReading,
           controller: _comment,
           maxLines: 3,
           maxLength: 2000,
@@ -269,12 +328,12 @@ class _BookDetailsScreenState extends State<BookDetailsScreen> {
         Align(
           alignment: Alignment.centerRight,
           child: FilledButton(
-            onPressed: _savingReview ? null : _saveReview,
+            onPressed: _savingReview || !_hasStartedReading ? null : _saveReview,
             child: const Text('Sačuvaj recenziju'),
           ),
         ),
         const Divider(height: 32),
-        Text('Recenzije (${_reviews.length})', style: theme.textTheme.titleMedium),
+        Text('Recenzije (${book.reviewCount})', style: theme.textTheme.titleMedium),
         if (_reviews.isEmpty)
           const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('Još nema recenzija.')),
         for (final review in _reviews)
@@ -294,6 +353,13 @@ class _BookDetailsScreenState extends State<BookDetailsScreen> {
             trailing: review.isMine
                 ? IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => _deleteReview(review))
                 : null,
+          ),
+        if (_reviews.length < book.reviewCount)
+          Center(
+            child: TextButton(
+              onPressed: _loadingMoreReviews ? null : () => _loadMoreReviews(book.reviewCount),
+              child: Text(_loadingMoreReviews ? 'Učitavanje...' : 'Učitaj još recenzija'),
+            ),
           ),
       ],
     );

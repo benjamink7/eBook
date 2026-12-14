@@ -191,6 +191,12 @@ public class BookService : IBookService
                 new BookPage { BookId = id, PageNumber = index + 1, Content = content }));
 
             await _db.SaveChangesAsync();
+
+            // Sacuvane stranice korisnika se prilagodavaju novom broju stranica, da citac ne trazi stranicu koje vise nema.
+            var newPageCount = pages.Count;
+            await _db.ReadingProgresses
+                .Where(progress => progress.BookId == id && progress.CurrentPage > newPageCount)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(progress => progress.CurrentPage, newPageCount));
             await transaction.CommitAsync();
         }
 
