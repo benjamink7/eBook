@@ -52,26 +52,30 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         builder: (context) => AlertDialog(
           title: Text('Historija statusa • ${subscription.username}'),
           content: SizedBox(
-            width: 560,
-            child: SingleChildScrollView(
-              child: DataTable(
-                columns: const [
-                  DataColumn(label: Text('Vrijeme')),
-                  DataColumn(label: Text('Promjena')),
-                  DataColumn(label: Text('Izvršio')),
-                  DataColumn(label: Text('Napomena')),
-                ],
-                rows: [
-                  for (final entry in entries)
-                    DataRow(cells: [
-                      DataCell(Text(dateTimeFormat.format(entry.changedAt))),
-                      DataCell(Text(
-                          '${entry.fromStatus == null ? '-' : subscriptionStatusLabel(entry.fromStatus!)} → ${subscriptionStatusLabel(entry.toStatus)}')),
-                      DataCell(Text(entry.changedBy)),
-                      DataCell(Text(entry.note ?? '')),
-                    ]),
-                ],
-              ),
+            width: 640,
+            child: ListView.separated(
+              shrinkWrap: true,
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => const Divider(height: 20),
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                final from = entry.fromStatus == null ? '-' : subscriptionStatusLabel(entry.fromStatus!);
+
+                // Napomena (razlog) moze imati do 500 znakova, pa se prikazuje u vlastitom redu i prelama se.
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${dateTimeFormat.format(entry.changedAt)}  •  $from → ${subscriptionStatusLabel(entry.toStatus)}  •  ${entry.changedBy}',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    if (entry.note != null && entry.note!.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      SelectableText(entry.note!),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
           actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Zatvori'))],
